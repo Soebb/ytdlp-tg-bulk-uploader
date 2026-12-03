@@ -1,0 +1,137 @@
+name: Local Bot API Android bulk uploader APK
+
+on:
+  push:
+    branches:
+      - android-native-engine-work
+    paths:
+      - ".github/workflows/native-arm64-probe.yml"
+      - "scripts/**"
+      - "docs/**"
+      - "README.md"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - "app/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: local-bot-api-bulk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build official Bot API server for Android ARM64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      ANDROID_NDK_VERSION: 23.2.8568313
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Restore prebuilt Telegram Bot API binary
+        id: native-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/telegram-bot-api-arm64-v8a
+          key: telegram-bot-api-arm64-v8a-${{ hashFiles('scripts/build-native-arm64.sh') }}
+
+      - name: Seed native Bot API binary from the last successful build
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          gh run download 47096237976 --repo "$GITHUB_REPOSITORY" \
+            --name native-arm64-feasibility-69 --dir "$RUNNER_TEMP/native-artifact"
+          if [[ -f "$RUNNER_TEMP/native-artifact/artifacts/telegram-bot-api-arm64-v8a" ]]; then
+            install -m 755 "$RUNNER_TEMP/native-artifact/artifacts/telegram-bot-api-arm64-v8a" artifacts/telegram-bot-api-arm64-v8a
+            echo "Restored the previously verified official Bot API binary."
+          fi
+
+      - name: Install host build tools
+        if: steps.native-cache.outputs.cache-hit != 'true' && hashFiles('artifacts/telegram-bot-api-arm64-v8a') == ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build gperf perl git curl unzip zip
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK and NDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          LICENSE_INPUT="$RUNNER_TEMP/android-sdk-licenses.txt"
+          printf 'y\n%.0s' {1..50} > "$LICENSE_INPUT"
+          "$SDKMANAGER" --licenses < "$LICENSE_INPUT" >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "ndk;${ANDROID_NDK_VERSION}"
+
+      - name: Verify Android NDK toolchain
+        run: |
+          set -euo pipefail
+          test -x "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+
+      - name: Build native Android network launcher
+        run: bash scripts/build-network-launcher.sh
+
+      - name: Build official Telegram Bot API server for arm64-v8a
+        if: steps.native-cache.outputs.cache-hit != 'true' && hashFiles('artifacts/telegram-bot-api-arm64-v8a') == ''
+        run: bash scripts/build-native-arm64.sh
+
+      - name: Save prebuilt Telegram Bot API binary
+        if: always() && steps.native-cache.outputs.cache-hit != 'true' && hashFiles('artifacts/telegram-bot-api-arm64-v8a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: artifacts/telegram-bot-api-arm64-v8a
+          key: telegram-bot-api-arm64-v8a-${{ hashFiles('scripts/build-native-arm64.sh') }}
+
+      - name: Stage native executables for APK packaging
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          install -m 755 artifacts/telegram-bot-api-arm64-v8a app/src/main/jniLibs/arm64-v8a/libtelegram-bot-api.so
+          install -m 755 artifacts/local-bot-api-network-launcher app/src/main/jniLibs/arm64-v8a/libnetwork-launcher.so
+          ls -lh app/src/main/jniLibs/arm64-v8a/
+
+      - name: Set up Python for syntax validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate Python bulk engine syntax
+        run: python -m py_compile app/src/main/python/bulk_downloader.py
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload native build evidence and debug APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-bot-api-bulk-debug-${{ github.run_number }}
+          path: |
+            artifacts/
+            .native-build/bot-api-build/CMakeCache.txt
+            app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn

@@ -13,6 +13,10 @@ This is intentional: yt-dlp's extractor registry and generic extractor are the s
 - Other downloadable file types are sent as documents.
 - Playlist/collection entries returned by yt-dlp are processed as media entries.
 
+## Caption formatting
+
+Each uploaded post uses a two-line caption: the source URL on the first line, followed by the optional caption override when provided; otherwise, the description extracted by yt-dlp is used when available. The separator is a real newline character, not the literal `\\n` text.
+
 ## Verification checklist
 
 - [x] Remove domain-specific URL filtering from the input parser.

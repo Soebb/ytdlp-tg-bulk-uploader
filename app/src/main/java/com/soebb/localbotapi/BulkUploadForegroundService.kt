@@ -28,7 +28,7 @@ class BulkUploadForegroundService : Service() {
         private fun buildNotification(context: Context): Notification {
             val detail = "Download: $downloadPercent%  •  Upload: $uploadPercent%"
             return Notification.Builder(context, CHANNEL_ID)
-                .setContentTitle("Instagram bulk upload")
+                .setContentTitle("yt-dlp media upload")
                 .setContentText(detail)
                 .setStyle(Notification.BigTextStyle().bigText("$currentStage\n$detail"))
                 .setSubText(currentStage)
@@ -42,7 +42,7 @@ class BulkUploadForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "Instagram bulk upload", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "yt-dlp media upload", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }

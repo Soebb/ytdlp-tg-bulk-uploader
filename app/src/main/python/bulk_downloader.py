@@ -1,4 +1,4 @@
-"""Instagram bulk downloader with one SQLite database per imported link batch."""
+"""yt-dlp-powered media downloader with one SQLite database per imported URL batch."""
 import hashlib
 import json
 import os
@@ -8,6 +8,7 @@ import sqlite3
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yt_dlp
 
@@ -19,10 +20,20 @@ URL_PATTERN = re.compile(r"https?://(?:www\.)?(?:instagram\.com|instagr\.am)/[^\
 
 
 def extract_links(text):
+    """Extract unique HTTP(S) URLs without restricting domains or services.
+
+    yt-dlp's site-specific and generic extractors decide whether a URL contains
+    downloadable media. Input parsing deliberately does not maintain a site list.
+    """
     urls, seen = [], set()
     for match in URL_PATTERN.findall(text or ""):
-        url = match.rstrip(".,;)]}\\\"'")
-        if url and url not in seen:
+        url = match.rstrip(".,;:!?)]}\\\"'")
+        try:
+            parsed = urlsplit(url)
+            valid = parsed.scheme.lower() in ("http", "https") and bool(parsed.hostname)
+        except ValueError:
+            valid = False
+        if valid and url not in seen:
             urls.append(url)
             seen.add(url)
     return urls
@@ -365,9 +376,21 @@ def _media_items(info):
         if not media_url:
             continue
         media_id = str(entry.get("id") or hashlib.sha1(media_url.encode()).hexdigest()[:12])
+        ext = (selected.get("ext") or entry.get("ext") or "").lower()
+        vcodec = selected.get("vcodec") or entry.get("vcodec")
+        acodec = selected.get("acodec") or entry.get("acodec")
+        if _is_video(selected) or _is_video(entry):
+            media_type = "video"
+        elif (acodec and acodec != "none") or ext in {"aac", "aiff", "alac", "flac", "m4a", "m4b", "mka", "mp3", "oga", "ogg", "opus", "wav", "weba", "wma"}:
+            media_type = "audio"
+        elif ext in {"jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "heic", "heif", "tif", "tiff"}:
+            media_type = "photo"
+        else:
+            media_type = "document"
         result.append({
             "id": media_id,
-            "is_video": bool(_is_video(selected) or _is_video(entry)),
+            "type": media_type,
+            "is_video": media_type == "video",
             "width": int(selected.get("width") or entry.get("width") or 0),
             "height": int(selected.get("height") or entry.get("height") or 0),
             "duration": int(entry.get("duration") or 0),
@@ -486,13 +509,13 @@ def download_post(url, download_root, progress_listener=None):
         media = media[:len(paths)]
         while len(media) < len(paths):
             path = paths[len(media)]
+            suffix = path.suffix.lower()
+            video_exts = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".3gp", ".mpeg", ".mpg", ".ts", ".mts", ".m2ts", ".ogv", ".vob", ".flv", ".wmv"}
+            audio_exts = {".aac", ".aiff", ".alac", ".flac", ".m4a", ".m4b", ".mka", ".mp3", ".oga", ".ogg", ".opus", ".wav", ".weba", ".wma"}
+            photo_exts = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif", ".heic", ".heif", ".tif", ".tiff"}
+            media_type = "video" if suffix in video_exts else "audio" if suffix in audio_exts else "photo" if suffix in photo_exts else "document"
             media.append({
-                "id": path.stem,
-                "is_video": path.suffix.lower() in (
-                    ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi",
-                    ".3gp", ".mpeg", ".mpg", ".ts", ".mts", ".m2ts",
-                    ".ogv", ".vob", ".flv", ".wmv",
-                ),
+                "id": path.stem, "type": media_type, "is_video": media_type == "video",
                 "width": 0, "height": 0, "duration": 0, "ext": path.suffix.lstrip("."),
             })
     description = info.get("description") or next(

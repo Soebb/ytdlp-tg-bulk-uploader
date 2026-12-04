@@ -18,7 +18,8 @@ This is intentional: yt-dlp's extractor registry and generic extractor are the s
 - [x] Remove domain-specific URL filtering from the input parser.
 - [x] Accept HTTP and HTTPS URLs from arbitrary hosts.
 - [x] Keep duplicate removal within each imported batch.
-- [x] Route extraction and downloading through yt-dlp.
+- [x] Route extraction and downloading through yt-dlp
+- [x] Add automated tests for cross-domain URL extraction and duplicate removal.
 - [x] Add Telegram delivery paths for audio and other file types.
 - [ ] Verify representative URLs from multiple extractor families on a device.
 - [ ] Verify authenticated and geo-restricted URLs after an authentication flow is added.

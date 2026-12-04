@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 import kotlin.math.min
 
 /**
- * Bulk Instagram-to-channel panel. Python/SQLite owns the queue and yt-dlp downloads;
+ * Generic URL-to-channel panel. Python/SQLite owns the queue and yt-dlp downloads;
  * the official Local Bot API server receives media through its localhost HTTP endpoint.
  */
 internal class BulkUploadPanel(
@@ -88,18 +88,18 @@ internal class BulkUploadPanel(
 
     private fun buildPanel() {
         addView(TextView(context).apply {
-            text = "Instagram bulk uploader"
+            text = "yt-dlp bulk uploader"
             textSize = 21f
             setTextColor(0xFF17212B.toInt())
             setPadding(0, dp(8), 0, dp(4))
         })
         addView(TextView(context).apply {
-            text = "Paste Instagram post links (one per line) or import a TXT file. Each import creates a separate SQLite queue."
+            text = "Paste media URLs from any yt-dlp-supported site (one per line) or import a TXT file. Each import creates a separate SQLite queue."
             textSize = 12f
             setTextColor(0xFF64748B.toInt())
         })
         linksInput = EditText(context).apply {
-            hint = "https://www.instagram.com/reel/..."
+            hint = "https://example.com/media/..."
             minLines = 4
             maxLines = 8
             gravity = Gravity.TOP or Gravity.LEFT
@@ -234,7 +234,7 @@ internal class BulkUploadPanel(
     private fun importPastedLinks() {
         val text = linksInput.text.toString()
         if (text.isBlank()) {
-            log("Paste at least one Instagram URL or import a TXT file.")
+            log("Paste at least one HTTP(S) media URL or import a TXT file.")
             return
         }
         io.execute { createBatch(text, "Pasted links") }
@@ -244,7 +244,7 @@ internal class BulkUploadPanel(
         try {
             val result = JSONObject(requireEngine().createBatch(text, name))
             if (!result.optBoolean("created")) {
-                log("No valid Instagram links were found.")
+                log("No valid HTTP(S) URLs were found.")
                 return
             }
             val path = result.optString("database")
@@ -362,7 +362,7 @@ internal class BulkUploadPanel(
                             val item = items.getJSONObject(index)
                             val url = item.optString("url")
                             AlertDialog.Builder(activity)
-                                .setTitle("Check this Instagram post")
+                                .setTitle("Check this media item")
                                 .setMessage(url + "\n\n" + item.optString("error"))
                                 .setPositiveButton("Mark entire post uploaded") { _, _ ->
                                     resolveReview(path, url, true)
@@ -446,9 +446,14 @@ internal class BulkUploadPanel(
 
                     val files = downloaded.getJSONArray("files")
                     val media = downloaded.getJSONArray("media")
-                    val hasVideo = (0 until media.length()).any { media.getJSONObject(it).optBoolean("is_video") }
-                    if (hasVideo) log("Video download completed; uploading to Telegram now.")
-                    else log("Media download completed; uploading to Telegram now.")
+                    val mediaTypes = (0 until media.length()).map { media.getJSONObject(it).optString("type", "photo") }
+                    val hasVideo = mediaTypes.any { it == "video" }
+                    val hasAudio = mediaTypes.any { it == "audio" }
+                    when {
+                        hasVideo -> log("Video download completed; uploading to Telegram now.")
+                        hasAudio -> log("Audio download completed; uploading to Telegram now.")
+                        else -> log("Media download completed; uploading to Telegram now.")
+                    }
                     BulkUploadForegroundService.updateProgress(activity, "Uploading", 100, 0)
                     activity.runOnUiThread {
                         progressText.text = "Download complete · Uploading · 0%"
@@ -473,8 +478,15 @@ internal class BulkUploadPanel(
                         }
                         val chunkCaption = if (chunkNo == 0) caption else ""
                         requireEngine().markUploading(path, url)
-                    if (selectedFiles.size == 1) {
-                            sendSingle(token, chat, selectedFiles[0], chunkMedia.getJSONObject(0).optBoolean("is_video"), chunkCaption)
+                        val albumCompatible = (0 until chunkMedia.length()).all {
+                            val type = chunkMedia.getJSONObject(it).optString("type", "photo")
+                            type == "photo" || type == "video"
+                        }
+                        if (selectedFiles.size == 1 || !albumCompatible) {
+                            selectedFiles.forEachIndexed { index, file ->
+                                val type = chunkMedia.getJSONObject(index).optString("type", "photo")
+                                sendSingle(token, chat, file, type, if (index == 0) chunkCaption else "")
+                            }
                         } else {
                             sendAlbum(token, chat, selectedFiles, chunkMedia, chunkCaption)
                         }
@@ -592,11 +604,15 @@ internal class BulkUploadPanel(
 
     private data class FilePart(val field: String, val file: File, val mime: String)
 
-    private fun sendSingle(token: String, chat: String, file: File, video: Boolean, caption: String) {
-        val field = if (video) "video" else "photo"
-        multipart(token, if (video) "sendVideo" else "sendPhoto",
-            listOf("chat_id" to chat, "caption" to caption),
-            listOf(FilePart(field, file, if (video) "video/mp4" else imageMime(file))))
+    private fun sendSingle(token: String, chat: String, file: File, mediaType: String, caption: String) {
+        val (method, field, mime) = when (mediaType) {
+            "video" -> Triple("sendVideo", "video", mediaMime(file, "video"))
+            "audio" -> Triple("sendAudio", "audio", mediaMime(file, "audio"))
+            "photo" -> Triple("sendPhoto", "photo", imageMime(file))
+            else -> Triple("sendDocument", "document", mediaMime(file, "document"))
+        }
+        multipart(token, method, listOf("chat_id" to chat, "caption" to caption),
+            listOf(FilePart(field, file, mime)))
     }
 
     private fun sendAlbum(token: String, chat: String, files: List<File>, media: JSONArray, caption: String) {
@@ -604,7 +620,7 @@ internal class BulkUploadPanel(
         val mediaJson = JSONArray()
         for (i in files.indices) {
             val item = media.getJSONObject(i)
-            val video = item.optBoolean("is_video")
+            val video = item.optString("type", if (item.optBoolean("is_video")) "video" else "photo") == "video"
             val entry = JSONObject()
                 .put("type", if (video) "video" else "photo")
                 .put("media", "attach://file$i")
@@ -615,7 +631,7 @@ internal class BulkUploadPanel(
             listOf("chat_id" to chat, "media" to mediaJson.toString()),
             files.mapIndexed { index, file ->
                 val video = media.getJSONObject(index).optBoolean("is_video")
-                FilePart("file$index", file, if (video) "video/mp4" else imageMime(file))
+                FilePart("file$index", file, if (video) mediaMime(file, "video") else imageMime(file))
             }, boundary)
     }
 
@@ -707,6 +723,25 @@ internal class BulkUploadPanel(
         "heic", "heif" -> "image/heic"
         "gif" -> "image/gif"
         else -> "image/jpeg"
+    }
+
+    private fun mediaMime(file: File, type: String): String = when (type) {
+        "video" -> when (file.extension.lowercase()) {
+            "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
+            "mkv" -> "video/x-matroska"
+            else -> "video/mp4"
+        }
+        "audio" -> when (file.extension.lowercase()) {
+            "m4a", "m4b" -> "audio/mp4"
+            "ogg", "oga" -> "audio/ogg"
+            "opus" -> "audio/opus"
+            "wav" -> "audio/wav"
+            "flac" -> "audio/flac"
+            "aac" -> "audio/aac"
+            else -> "audio/mpeg"
+        }
+        else -> "application/octet-stream"
     }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")

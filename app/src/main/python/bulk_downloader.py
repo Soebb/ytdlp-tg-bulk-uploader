@@ -16,7 +16,7 @@ FORMAT = (
     "best[height=360]/best[height=480]/best[height=720]/"
     "best[height<=360]/best[height<=480]/best[height<=720]/best"
 )
-URL_PATTERN = re.compile(r"""https?://[^\\s<>"'`]+""", re.IGNORECASE)
+URL_PATTERN = re.compile(r"""https?://[^\s<>"'`]+""", re.IGNORECASE)
 
 
 def extract_links(text):

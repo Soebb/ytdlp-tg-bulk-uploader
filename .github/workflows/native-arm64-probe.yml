@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 concurrency:
@@ -129,6 +129,19 @@ jobs:
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+
+      - name: Publish debug APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: debug-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Debug APK #${{ github.run_number }} (attempt ${{ github.run_attempt }})
+          prerelease: true
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          body: |
+            Automated debug APK built from branch `${{ github.ref_name }}`.
+            Commit: `${{ github.sha }}`
+          files: app/build/outputs/apk/debug/*.apk
 
       - name: Upload native build evidence and debug APK
         if: always()

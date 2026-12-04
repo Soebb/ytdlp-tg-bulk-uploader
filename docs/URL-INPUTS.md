@@ -1,0 +1,28 @@
+# URL input and media handling
+
+## Input policy
+
+The app accepts unique HTTP(S) URLs without checking the domain against a fixed allowlist. It extracts URLs from pasted text or an imported TXT file, then passes each queued URL directly to yt-dlp.
+
+This is intentional: yt-dlp's extractor registry and generic extractor are the source of truth. A URL may enter the queue even when the target page is not downloadable; yt-dlp determines the result when the item is processed. A successful extraction still depends on the exact page URL, availability, authentication, and current upstream extractor behavior.
+
+## Supported media delivery
+
+- Photos and videos can be grouped into Telegram media albums.
+- Audio is sent with Telegram's audio method.
+- Other downloadable file types are sent as documents.
+- Playlist/collection entries returned by yt-dlp are processed as media entries.
+
+## Verification checklist
+
+- [x] Remove domain-specific URL filtering from the input parser.
+- [x] Accept HTTP and HTTPS URLs from arbitrary hosts.
+- [x] Keep duplicate removal within each imported batch.
+- [x] Route extraction and downloading through yt-dlp.
+- [x] Add Telegram delivery paths for audio and other file types.
+- [ ] Verify representative URLs from multiple extractor families on a device.
+- [ ] Verify authenticated and geo-restricted URLs after an authentication flow is added.
+
+Upstream references:
+- [yt-dlp supported extractors](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
+- [yt-dlp FAQ: URL support detection](https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-can-i-detect-whether-a-given-url-is-supported-by-yt-dlp)

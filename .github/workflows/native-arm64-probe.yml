@@ -3,7 +3,8 @@ name: yt-dlp Telegram bulk uploader APK
 on:
   push:
     branches:
-      - android-native-engine-work\n      - yt-dlp-all-sites
+      - android-native-engine-work
+      - yt-dlp-all-sites
     paths:
       - ".github/workflows/native-arm64-probe.yml"
       - "scripts/**"

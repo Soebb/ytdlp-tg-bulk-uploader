@@ -21,7 +21,7 @@ The upstream extractor catalogue is maintained by [yt-dlp](https://github.com/yt
 
 ## Build
 
-The GitHub Actions workflow `.github/workflows/native-arm64-probe.yml` builds the Android ARM64 native server components and the debug APK.
+The GitHub Actions workflow `.github/workflows/native-arm64-probe.yml` builds the Android ARM64 native server components and the debug APK. After a successful APK build, it publishes the APK to a GitHub **pre-release** with a unique tag. The APK remains available in the workflow artifact alongside the release download.
 
 ## Notes
 

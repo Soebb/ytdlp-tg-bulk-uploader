@@ -460,8 +460,8 @@ internal class BulkUploadPanel(
                         progress.progress = 0
                     }
                     val description = downloaded.optString("caption")
-                    val caption = url + if (captionOverride.isNotBlank()) "\\n$captionOverride"
-                        else if (description.isNotBlank()) "\\n$description" else ""
+                    val caption = url + if (captionOverride.isNotBlank()) "\n$captionOverride"
+                        else if (description.isNotBlank()) "\n$description" else ""
                     val sent = requireEngine().sentChunks(path, url)
                     val plan = JSONArray(requireEngine().planChunks(media.toString(), sent))
                     for (i in 0 until plan.length()) {

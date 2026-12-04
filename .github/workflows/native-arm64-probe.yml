@@ -1,9 +1,9 @@
-name: Local Bot API Android bulk uploader APK
+name: yt-dlp Telegram bulk uploader APK
 
 on:
   push:
     branches:
-      - android-native-engine-work
+      - android-native-engine-work\n      - yt-dlp-all-sites
     paths:
       - ".github/workflows/native-arm64-probe.yml"
       - "scripts/**"
@@ -19,12 +19,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: local-bot-api-bulk-${{ github.ref }}
+  group: ytdlp-tg-uploader-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Build official Bot API server for Android ARM64
+    name: Build yt-dlp Telegram uploader for Android ARM64
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     env:

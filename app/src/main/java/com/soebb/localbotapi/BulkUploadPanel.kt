@@ -27,7 +27,8 @@ internal class BulkUploadPanel(
     private val activity: Activity,
     private val tokenProvider: () -> String,
     private val chatProvider: () -> String,
-    private val baseUrlProvider: () -> String
+    private val baseUrlProvider: () -> String,
+    private val onYtDlpUpdateState: (String, Boolean) -> Unit
 ) : LinearLayout(activity) {
 
     companion object { const val REQUEST_LINKS_FILE = 4107 }
@@ -80,6 +81,7 @@ internal class BulkUploadPanel(
                 engine = PythonBulkEngine(activity.applicationContext)
                 log("Python/Chaquopy initialized. SQLite databases are created only after importing links.")
                 refreshBatches("")
+                checkYtDlpUpdate()
             } catch (error: Throwable) {
                 log("Python engine initialization failed: ${error.message ?: error.javaClass.simpleName}")
             }
@@ -763,6 +765,181 @@ internal class BulkUploadPanel(
         stopButton.isEnabled = false
         stopButton.text = "Stopping…"
         log("Stop requested. The current network operation will finish at a safe checkpoint.")
+    }
+
+    private data class YtDlpRelease(
+        val version: String,
+        val wheelUrl: String,
+        val sha256: String
+    )
+
+    private fun checkYtDlpUpdate() {
+        io.execute {
+            try {
+                val installed = requireEngine().ytDlpVersion()
+                val latest = fetchLatestYtDlpRelease()
+                if (isNewerYtDlpVersion(latest.version, installed)) {
+                    publishYtDlpUpdate("yt-dlp ${latest.version} is available (installed: ${installed})", true)
+                } else {
+                    publishYtDlpUpdate("", false)
+                }
+            } catch (_: Exception) {
+                publishYtDlpUpdate("", false)
+            }
+        }
+    }
+
+    fun installYtDlpUpdate() {
+        if (running) {
+            publishYtDlpUpdate("Stop the active upload before updating yt-dlp.", false)
+            return
+        }
+        io.execute {
+            try {
+                if (running) {
+                    publishYtDlpUpdate("Stop the active upload before updating yt-dlp.", false)
+                    return@execute
+                }
+                val activeEngine = requireEngine()
+                val installed = activeEngine.ytDlpVersion()
+                val release = fetchLatestYtDlpRelease()
+                if (!isNewerYtDlpVersion(release.version, installed)) {
+                    publishYtDlpUpdate("yt-dlp is already up to date (${installed}).", false)
+                    return@execute
+                }
+
+                publishYtDlpUpdate("Downloading yt-dlp ${release.version}…", false)
+                val updateRoot = File(activity.filesDir, "bulk-downloader/yt-dlp-updates")
+                if (!updateRoot.exists() && !updateRoot.mkdirs()) {
+                    throw IllegalStateException("Cannot create the private update directory")
+                }
+                val archive = File(updateRoot, "yt-dlp-${release.version}.whl.tmp")
+                downloadAndVerifyWheel(release, archive)
+                val temporaryDirectory = File(updateRoot, "${release.version}.tmp")
+                val targetDirectory = File(updateRoot, release.version)
+                temporaryDirectory.deleteRecursively()
+                if (!temporaryDirectory.mkdirs()) throw IllegalStateException("Cannot prepare package directory")
+                try {
+                    extractWheelSafely(archive, temporaryDirectory)
+                    if (!File(temporaryDirectory, "yt_dlp/__init__.py").isFile) {
+                        throw IllegalStateException("Downloaded wheel does not contain yt-dlp")
+                    }
+                    targetDirectory.deleteRecursively()
+                    if (!temporaryDirectory.renameTo(targetDirectory)) {
+                        throw IllegalStateException("Could not finalize downloaded package")
+                    }
+                    val activated = activeEngine.installYtDlpPackage(targetDirectory.absolutePath, release.version)
+                    archive.delete()
+                    updateRoot.listFiles()?.filter {
+                        it.isDirectory && it.name != release.version && !it.name.endsWith(".tmp")
+                    }?.forEach { it.deleteRecursively() }
+                    publishYtDlpUpdate("yt-dlp updated successfully to ${activated}.", false)
+                    log("yt-dlp updated: ${installed} → ${activated}")
+                } catch (error: Exception) {
+                    temporaryDirectory.deleteRecursively()
+                    throw error
+                }
+            } catch (error: Exception) {
+                publishYtDlpUpdate("yt-dlp update failed: ${error.message ?: error.javaClass.simpleName}", false)
+            }
+        }
+    }
+
+    private fun publishYtDlpUpdate(message: String, canInstall: Boolean) {
+        activity.runOnUiThread { onYtDlpUpdateState(message, canInstall) }
+    }
+
+    private fun fetchLatestYtDlpRelease(): YtDlpRelease {
+        val connection = (URL("https://pypi.org/pypi/yt-dlp/json").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10000
+            readTimeout = 15000
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "LocalBotApiAndroid/yt-dlp-updater")
+            useCaches = false
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("PyPI returned HTTP ${code}")
+            val json = connection.inputStream.bufferedReader().use { it.readText() }
+            val root = JSONObject(json)
+            val version = root.getJSONObject("info").getString("version")
+            if (!version.matches(Regex("[0-9]+(\\.[0-9]+)*"))) {
+                throw IllegalStateException("PyPI did not report a stable yt-dlp release")
+            }
+            val files = root.getJSONArray("urls")
+            for (index in 0 until files.length()) {
+                val item = files.getJSONObject(index)
+                val filename = item.optString("filename")
+                if (filename.endsWith("-py3-none-any.whl")) {
+                    val digest = item.getJSONObject("digests").getString("sha256")
+                    return YtDlpRelease(version, item.getString("url"), digest)
+                }
+            }
+            throw IllegalStateException("PyPI did not publish a universal Python wheel")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun isNewerYtDlpVersion(candidate: String, installed: String): Boolean {
+        val candidateParts = candidate.split(".")
+        val installedParts = installed.split(".")
+        val count = maxOf(candidateParts.size, installedParts.size)
+        for (index in 0 until count) {
+            val left = candidateParts.getOrNull(index)?.toLongOrNull() ?: 0L
+            val right = installedParts.getOrNull(index)?.toLongOrNull() ?: 0L
+            if (left != right) return left > right
+        }
+        return false
+    }
+
+    private fun downloadAndVerifyWheel(release: YtDlpRelease, destination: File) {
+        val connection = (URL(release.wheelUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "LocalBotApiAndroid/yt-dlp-updater")
+            useCaches = false
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("Wheel download returned HTTP ${code}")
+            val length = connection.contentLengthLong
+            if (length > 30L * 1024L * 1024L) throw IllegalStateException("Unexpectedly large yt-dlp wheel")
+            connection.inputStream.use { input ->
+                destination.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+        } finally {
+            connection.disconnect()
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(destination.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        if (!digest.equals(release.sha256, ignoreCase = true)) {
+            destination.delete()
+            throw IllegalStateException("Downloaded wheel failed SHA-256 verification")
+        }
+    }
+
+    private fun extractWheelSafely(archive: File, destination: File) {
+        val root = destination.canonicalFile
+        java.util.zip.ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val output = File(destination, entry.name)
+                val canonical = output.canonicalFile
+                if (canonical != root && !canonical.path.startsWith(root.path + File.separator)) {
+                    throw IllegalStateException("Invalid path inside yt-dlp wheel")
+                }
+                if (entry.isDirectory) {
+                    if (!output.exists() && !output.mkdirs()) throw IllegalStateException("Could not create package folder")
+                } else {
+                    output.parentFile?.let { if (!it.exists() && !it.mkdirs()) throw IllegalStateException("Could not create package folder") }
+                    output.outputStream().buffered().use { zip.copyTo(it) }
+                }
+                zip.closeEntry()
+            }
+        }
     }
 
     private fun requireEngine(): PythonBulkEngine =

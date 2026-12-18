@@ -13,17 +13,104 @@ public final class PythonBulkEngine {
     private final PyObject module;
     private final String databaseDirectory;
     private final String downloadPath;
+    private final File updateDirectory;
+    private final PyObject ytDlpRuntime;
 
     public PythonBulkEngine(Context context) {
         Context app = context.getApplicationContext();
         if (!Python.isStarted()) Python.start(new AndroidPlatform(app));
-        module = Python.getInstance().getModule("bulk_downloader");
         File root = new File(app.getFilesDir(), "bulk-downloader");
         File downloads = new File(root, "downloads");
+        updateDirectory = new File(root, "yt-dlp-updates");
         databaseDirectory = new File(root, "databases").getAbsolutePath();
         downloadPath = downloads.getAbsolutePath();
+
+        Python python = Python.getInstance();
+        ytDlpRuntime = python.getModule("yt_dlp_runtime");
+
+        // Activate a saved update before bulk_downloader imports yt_dlp.
+        File activeVersionFile = new File(updateDirectory, "active-version.txt");
+        if (activeVersionFile.isFile()) {
+            try {
+                String activeVersion = new String(
+                    java.nio.file.Files.readAllBytes(activeVersionFile.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8
+                ).trim();
+                File activePackage = new File(new File(updateDirectory, activeVersion), "yt_dlp");
+                if (!activeVersion.isEmpty() && new File(activePackage, "__init__.py").isFile()) {
+                    String loaded = ytDlpRuntime.callAttr(
+                        "activate_ytdlp_package", new File(updateDirectory, activeVersion).getAbsolutePath()
+                    ).toString();
+                    if (!activeVersion.equals(loaded)) throw new IllegalStateException("Saved yt-dlp version mismatch");
+                }
+            } catch (Exception ignored) {
+                // A missing or damaged update falls back to the APK-bundled version.
+            }
+        }
+        module = python.getModule("bulk_downloader");
         // Deliberately do not create a database here. A DB is created only
         // when the user supplies a non-empty link batch.
+    }
+
+    public String ytDlpVersion() {
+        return module.callAttr("yt_dlp_version").toString();
+    }
+
+    public String installYtDlpPackage(String packageDirectory, String expectedVersion) {
+        String installed = ytDlpRuntime.callAttr("activate_ytdlp_package", packageDirectory).toString();
+        if (!expectedVersion.equals(installed)) {
+            throw new IllegalStateException("Installed yt-dlp version mismatch: " + installed);
+        }
+        module.callAttr("refresh_yt_dlp");
+        if (!updateDirectory.exists() && !updateDirectory.mkdirs()) {
+            throw new IllegalStateException("Cannot create yt-dlp update directory");
+        }
+        File marker = new File(updateDirectory, "active-version.txt");
+        File temporary = new File(updateDirectory, "active-version.tmp");
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
+            output.write(installed.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.getFD().sync();
+        } catch (Exception error) {
+            throw new IllegalStateException("Could not save active yt-dlp version", error);
+        }
+        if (marker.exists() && !marker.delete()) {
+            throw new IllegalStateException("Could not replace active yt-dlp version marker");
+        }
+        if (!temporary.renameTo(marker)) {
+            throw new IllegalStateException("Could not activate saved yt-dlp version");
+        }
+        return installed;
+    }
+
+
+    public String ytDlpVersion() {
+        return module.callAttr("yt_dlp_version").toString();
+    }
+
+    public String installYtDlpPackage(String packageDirectory, String expectedVersion) {
+        String installed = ytDlpRuntime.callAttr("activate_ytdlp_package", packageDirectory).toString();
+        if (!expectedVersion.equals(installed)) {
+            throw new IllegalStateException("Installed yt-dlp version mismatch: " + installed);
+        }
+        module.callAttr("refresh_yt_dlp");
+        if (!updateDirectory.exists() && !updateDirectory.mkdirs()) {
+            throw new IllegalStateException("Cannot create yt-dlp update directory");
+        }
+        File marker = new File(updateDirectory, "active-version.txt");
+        File temporary = new File(updateDirectory, "active-version.tmp");
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
+            output.write(installed.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.getFD().sync();
+        } catch (Exception error) {
+            throw new IllegalStateException("Could not save active yt-dlp version", error);
+        }
+        if (marker.exists() && !marker.delete()) {
+            throw new IllegalStateException("Could not replace active yt-dlp version marker");
+        }
+        if (!temporary.renameTo(marker)) {
+            throw new IllegalStateException("Could not activate saved yt-dlp version");
+        }
+        return installed;
     }
 
     public String createBatch(String text, String name) {

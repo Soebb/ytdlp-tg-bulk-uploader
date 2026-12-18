@@ -19,7 +19,7 @@ Each uploaded post uses a two-line caption: the source URL on the first line, fo
 
 ## APK release workflow
 
-The `native-arm64-probe.yml` workflow publishes the debug APK to GitHub Releases after `:app:assembleDebug` succeeds. Each run uses a unique `debug-<run number>-<attempt>` tag and creates a pre-release, so repeated runs do not overwrite an earlier build. The APK is also retained in the Actions artifact as a secondary download route. The workflow requires `contents: write` permission for the release upload.
+The `native-arm64-probe.yml` workflow publishes the debug APK to GitHub Releases after `:app:assembleDebug` succeeds. Each run uses a unique `debug-<run number>-<attempt>` tag and creates a pre-release, so repeated runs do not overwrite an earlier build. The workflow does not upload an Actions artifact; GitHub Releases is the only APK download route. The workflow requires `contents: write` permission for the release upload.
 
 ## Verification checklist
 

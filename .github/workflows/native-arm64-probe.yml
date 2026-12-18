@@ -143,13 +143,3 @@ jobs:
             Commit: `${{ github.sha }}`
           files: app/build/outputs/apk/debug/*.apk
 
-      - name: Upload native build evidence and debug APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: local-bot-api-bulk-debug-${{ github.run_number }}
-          path: |
-            artifacts/
-            .native-build/bot-api-build/CMakeCache.txt
-            app/build/outputs/apk/debug/*.apk
-          if-no-files-found: warn

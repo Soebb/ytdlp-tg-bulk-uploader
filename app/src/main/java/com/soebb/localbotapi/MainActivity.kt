@@ -40,6 +40,9 @@ class MainActivity : Activity() {
     private lateinit var getMeResultText: TextView
     private lateinit var getMeButton: Button
     private lateinit var logsText: TextView
+    private lateinit var ytDlpUpdateRow: LinearLayout
+    private lateinit var ytDlpUpdateText: TextView
+    private lateinit var ytDlpUpdateButton: Button
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -100,6 +103,27 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(0xFF657786.toInt())
             setPadding(0, dp(4), 0, dp(20))
+        })
+        ytDlpUpdateRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(0xFFE8F1FF.toInt())
+            visibility = View.GONE
+        }
+        ytDlpUpdateText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFF174A8B.toInt())
+        }
+        ytDlpUpdateRow.addView(ytDlpUpdateText)
+        ytDlpUpdateButton = Button(this).apply {
+            text = "Install update"
+            setOnClickListener { bulkPanel.installYtDlpUpdate() }
+        }
+        ytDlpUpdateRow.addView(ytDlpUpdateButton, LinearLayout.LayoutParams(-1, dp(42)).apply {
+            topMargin = dp(6)
+        })
+        content.addView(ytDlpUpdateRow, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(10)
         })
 
         statusText = TextView(this).apply {
@@ -208,7 +232,13 @@ class MainActivity : Activity() {
         }.also(content::addView)
         destinationChannelInput.setText(getSharedPreferences("settings", MODE_PRIVATE).getString("destination_chat", "") ?: "")
 
-        bulkPanel = BulkUploadPanel(this, { botTokenInput.text.toString() }, { destinationChannelInput.text.toString() }, { localApiBaseUrl() })
+        bulkPanel = BulkUploadPanel(
+            this,
+            { botTokenInput.text.toString() },
+            { destinationChannelInput.text.toString() },
+            { localApiBaseUrl() },
+            ::renderYtDlpUpdate
+        )
         content.addView(bulkPanel, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         content.addView(label("Server log"))
@@ -379,6 +409,13 @@ class MainActivity : Activity() {
 
     private fun stopServer() {
         startService(Intent(this, BotApiService::class.java).setAction(BotApiService.ACTION_STOP))
+    }
+
+    private fun renderYtDlpUpdate(message: String, canInstall: Boolean) {
+        ytDlpUpdateRow.visibility = if (message.isBlank()) View.GONE else View.VISIBLE
+        ytDlpUpdateText.text = message
+        ytDlpUpdateButton.visibility = if (canInstall) View.VISIBLE else View.GONE
+        ytDlpUpdateButton.isEnabled = canInstall
     }
 
     private fun renderStatus(status: String, logs: String) {

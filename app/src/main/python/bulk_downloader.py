@@ -5,12 +5,24 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 import time
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import yt_dlp
+
+
+def yt_dlp_version():
+    return yt_dlp.version.__version__
+
+
+def refresh_yt_dlp():
+    """Refresh the downloader's reference after the runtime package is replaced."""
+    global yt_dlp
+    yt_dlp = sys.modules["yt_dlp"]
+    return yt_dlp.version.__version__
 
 FORMAT = (
     "best[height=360]/best[height=480]/best[height=720]/"

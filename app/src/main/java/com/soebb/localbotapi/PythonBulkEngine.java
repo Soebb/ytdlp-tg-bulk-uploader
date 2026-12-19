@@ -83,36 +83,6 @@ public final class PythonBulkEngine {
     }
 
 
-    public String ytDlpVersion() {
-        return module.callAttr("yt_dlp_version").toString();
-    }
-
-    public String installYtDlpPackage(String packageDirectory, String expectedVersion) {
-        String installed = ytDlpRuntime.callAttr("activate_ytdlp_package", packageDirectory).toString();
-        if (!expectedVersion.equals(installed)) {
-            throw new IllegalStateException("Installed yt-dlp version mismatch: " + installed);
-        }
-        module.callAttr("refresh_yt_dlp");
-        if (!updateDirectory.exists() && !updateDirectory.mkdirs()) {
-            throw new IllegalStateException("Cannot create yt-dlp update directory");
-        }
-        File marker = new File(updateDirectory, "active-version.txt");
-        File temporary = new File(updateDirectory, "active-version.tmp");
-        try (java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
-            output.write(installed.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            output.getFD().sync();
-        } catch (Exception error) {
-            throw new IllegalStateException("Could not save active yt-dlp version", error);
-        }
-        if (marker.exists() && !marker.delete()) {
-            throw new IllegalStateException("Could not replace active yt-dlp version marker");
-        }
-        if (!temporary.renameTo(marker)) {
-            throw new IllegalStateException("Could not activate saved yt-dlp version");
-        }
-        return installed;
-    }
-
     public String createBatch(String text, String name) {
         return module.callAttr("create_batch_json", databaseDirectory, text, name).toString();
     }

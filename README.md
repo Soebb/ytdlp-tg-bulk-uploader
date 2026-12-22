@@ -1,6 +1,6 @@
 # YTDLP TG Uploader
 
-![YTDLP TG Uploader cover](assets/cover.png)
+![YTDLP TG Uploader cover](docs/cover.jpg)
 
 An Android app that accepts media URLs, downloads media through **yt-dlp**, and uploads the results to a Telegram channel through the official Local Bot API server.
 

@@ -1,4 +1,4 @@
-# YTDLP TG Uploader
+# Ytdlp TG Bulk Uploader
 
 ![YTDLP TG Uploader cover](docs/cover.jpg)
 

@@ -90,7 +90,7 @@ internal class BulkUploadPanel(
 
     private fun buildPanel() {
         addView(TextView(context).apply {
-            text = "YTDLP TG Uploader"
+            text = "Media Download & Upload"
             textSize = 21f
             setTextColor(0xFF17212B.toInt())
             setPadding(0, dp(8), 0, dp(4))

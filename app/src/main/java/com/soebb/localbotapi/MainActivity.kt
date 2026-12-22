@@ -93,7 +93,7 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         content.addView(TextView(this).apply {
-            text = "Local Bot API"
+            text = "YTDLP TG Uploader"
             textSize = 26f
             setTextColor(0xFF17212B.toInt())
             gravity = Gravity.CENTER_VERTICAL

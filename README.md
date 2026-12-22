@@ -1,4 +1,4 @@
-# yt-dlp Telegram Bulk Uploader
+# YTDLP TG Uploader
 
 An Android app that accepts media URLs, downloads media through **yt-dlp**, and uploads the results to a Telegram channel through the official Local Bot API server.
 

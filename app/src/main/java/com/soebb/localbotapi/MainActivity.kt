@@ -99,8 +99,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         })
         content.addView(TextView(this).apply {
-            text = "Official Telegram Bot API server · on-device"
-            textSize = 13f
+            text = "Telegram Bot API Server"
+            textSize = 18f
             setTextColor(0xFF657786.toInt())
             setPadding(0, dp(4), 0, dp(20))
         })

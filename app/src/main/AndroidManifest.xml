@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <application android:allowBackup="false" android:extractNativeLibs="true" android:label="Local Bot API Bulk"
+    <application android:allowBackup="false" android:extractNativeLibs="true" android:label="YTDLP TG Uploader"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
         <activity android:name=".MainActivity" android:exported="true">
